@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lemonade-postgres
+    environment:
+      POSTGRES_DB: lemonade
+      POSTGRES_USER: lemonade_user
+      POSTGRES_PASSWORD: lemonade_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lemonade_user -d lemonade"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - lemonade-network
+
+  lemonade-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: lemonade-app
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/lemonade
+      SPRING_DATASOURCE_USERNAME: lemonade_user
+      SPRING_DATASOURCE_PASSWORD: lemonade_pass
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_FLYWAY_ENABLED: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - lemonade-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
+
+networks:
+  lemonade-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
